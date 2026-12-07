@@ -4,6 +4,7 @@ import { Routes, Route } from 'react-router-dom'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import NotFound from './pages/NotFound'
+import MainLayout from './layouts/MainLayout'
 import './App.css'
 
 function App() {
@@ -31,7 +32,17 @@ function App() {
 
       <Routes>
         <Route path="/" element={<Login />} />
-        <Route path="/dashboard" element={<Dashboard />} />
+
+        <Route element={<MainLayout />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/customers" element={<Dashboard />} />
+          <Route path="/pets" element={<Dashboard />} />
+          <Route path="/appointments" element={<Dashboard />} />
+          <Route path="/medical-records" element={<Dashboard />} />
+          <Route path="/inventory" element={<Dashboard />} />
+          <Route path="/billing" element={<Dashboard />} />
+        </Route>
+
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>
