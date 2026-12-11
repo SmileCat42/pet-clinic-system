@@ -1,29 +1,27 @@
 
-# VetCare
+# Dependencies
+node_modules/
 
-Veterinary Clinic Management System
+# Environment variables
+.env
+.env.*
+!.env.example
 
-## Technologies
+# Build output
+dist/
+build/
 
-### Frontend
-- React
-- Tailwind CSS
+# Prisma generated client
+backend/generated/
 
-### Backend
-- Node.js
-- Express.js
+# Logs
+*.log
+npm-debug.log*
 
-### Database
-- MySQL
-- Prisma ORM
+# Operating system
+.DS_Store
+Thumbs.db
 
-### Version Control
-- Git
-- GitHub
-
-## Project Structure
-
-- frontend: User Interface
-- backend: Server and API
-- database: Database documentation
-- docs: Software Engineering documentation
+# IDE
+.vscode/
+.idea/
