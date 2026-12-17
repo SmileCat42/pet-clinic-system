@@ -1,12 +1,225 @@
-
 generator client {
-  provider               = "prisma-client"
-  output                 = "../generated/prisma"
-  moduleFormat           = "esm"
-  generatedFileExtension = "ts"
-  importFileExtension    = "ts"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "mysql"
+}
+
+// ==========================================
+// ENUMS (ค่าตัวเลือกคงที่)
+// ==========================================
+enum Role {
+  ADMIN
+  VET
+  STAFF
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+// ประเภท Dropdown สำหรับแท็บคิดค่าใช้จ่ายและแสดงบนใบเสร็จ
+enum MedicineCategory {
+  ORAL      // ยากิน (ตัดสต็อก)
+  INJECTION // ยาฉีด (ตัดสต็อก)
+  TOPICAL   // ยาหยอด/ยาทา (ตัดสต็อก)
+  LAB       // Lab (ไม่ตัดสต็อก)
+  OTHER     // อื่นๆ เช่น Doctor fee (ไม่ตัดสต็อก)
+}
+
+enum PaymentStatus {
+  UNPAID    // ยังไม่ชำระ
+  PAID      // ชำระเงินแล้ว
+  CANCELLED // ยกเลิก
+}
+
+enum PaymentMethod {
+  CASH     // เงินสด
+  TRANSFER // โอนผ่านธนาคาร
+  CARD     // บัตรเครดิต/เดบิต
+}
+
+// ==========================================
+// 1. User (ข้อมูลสมาชิกรพ. / บัญชี Login / ผู้รับเงิน)
+// ==========================================
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  passwordHash String
+  fullName     String   // ชื่อพนักงาน / สัตวแพทย์ / ผู้รับเงิน (Cashier)
+  phone        String?
+  role         Role     @default(STAFF)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions       Session[]
+  appointments   Appointment[]
+  medicalRecords MedicalRecord[]
+  invoices       Invoice[]       @relation("CashierInvoices")
+}
+
+// ==========================================
+// 2. Session (ข้อมูลเซสชันการเข้าสู่ระบบ / Login Session)
+// ==========================================
+model Session {
+  id        Int      @id @default(autoincrement())
+  token     String   @unique // รหัส Session Token แบบสุ่ม
+  userId    Int
+  expiresAt DateTime // วันและเวลาที่ Session หมดอายุ
+  userAgent String?  @db.Text
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 3. Owner (ข้อมูลเจ้าของสัตว์เลี้ยง)
+// ==========================================
+model Owner {
+  id        Int      @id @default(autoincrement())
+  firstName String
+  lastName  String
+  phone     String   @unique
+  email     String?
+  address   String?  @db.Text // แสดงบนใบเสร็จ
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pets Pet[]
+}
+
+// ==========================================
+// 4. Pet (ข้อมูลสัตว์เลี้ยง)
+// ==========================================
+model Pet {
+  id          Int       @id @default(autoincrement())
+  ownerId     Int
+  name        String    // แสดงบนใบเสร็จ
+  species     String    // ชนิดสัตว์ (เช่น สุนัข, แมว)
+  breed       String?   // สายพันธุ์
+  gender      Gender    @default(UNKNOWN)
+  birthDate   DateTime?
+  color       String?
+  allergyNote String?   @db.Text // ประวัติการแพ้ยา
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  owner          Owner           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  appointments   Appointment[]
+  medicalRecords MedicalRecord[]
+}
+
+// ==========================================
+// 5. Appointment (ข้อมูลตารางนัดหมาย)
+// ==========================================
+model Appointment {
+  id          Int               @id @default(autoincrement())
+  petId       Int
+  vetId       Int?
+  scheduledAt DateTime
+  reason      String            @db.Text
+  status      AppointmentStatus @default(PENDING)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  pet           Pet            @relation(fields: [petId], references: [id], onDelete: Cascade)
+  vet           User?          @relation(fields: [vetId], references: [id], onDelete: SetNull)
+  medicalRecord MedicalRecord?
+}
+
+// ==========================================
+// 6. MedicalRecord (แท็บ 1: บันทึกการรักษา OPD Card + ช่อง Lab ข้อความ)
+// ==========================================
+model MedicalRecord {
+  id            Int       @id @default(autoincrement())
+  appointmentId Int?      @unique // เป็น null ได้กรณี Walk-in
+  petId         Int
+  vetId         Int
+  visitDate     DateTime  @default(now())
+  weightKg      Float?
+  temperatureC  Float?
+  symptoms      String    @db.Text
+  diagnosis     String    @db.Text
+  treatmentNote String?   @db.Text
+  labNote       String?   @db.Text // บันทึกข้อมูลและผลตรวจ Lab (ข้อความช่องเดียว)
+  nextFollowUp  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  appointment   Appointment?   @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  pet           Pet            @relation(fields: [petId], references: [id], onDelete: Cascade)
+  vet           User           @relation(fields: [vetId], references: [id], onDelete: Restrict)
+  prescriptions Prescription[]
+  invoice       Invoice?
+}
+
+// ==========================================
+// 7. Medicine (รายการยา & ค่าใช้จ่าย + รองรับสต็อกเฉพาะยา)
+// ==========================================
+model Medicine {
+  id          Int              @id @default(autoincrement())
+  code        String           @unique // รหัสยา/รายการ เช่น MED-001
+  name        String           // ชื่อรายการ เช่น Doctor fee, ฆ่าเชื้อ, X-ray
+  category    MedicineCategory @default(ORAL) // ยากิน, ยาฉีด, ยาหยอด/ทา, Lab, อื่นๆ
+  unit        String           // หน่วยนับ เช่น เม็ด, ขวด, เข็ม, ครั้ง
+  costPrice   Decimal          @db.Decimal(10, 2) // ราคาทุน
+  sellPrice   Decimal          @db.Decimal(10, 2) // ราคาขาย
+  stockQty    Int?             // จำนวนคงเหลือ (null ได้สำหรับ LAB / OTHER)
+  minStock    Int?             // จุดแจ้งเตือนยาใกล้หมด (null ได้สำหรับ LAB / OTHER)
+  description String?          @db.Text
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  prescriptions Prescription[]
+}
+
+// ==========================================
+// 8. Prescription (แท็บ 2: รายการจ่ายยา/ค่าใช้จ่าย)
+// ==========================================
+model Prescription {
+  id              Int     @id @default(autoincrement())
+  medicalRecordId Int
+  medicineId      Int
+  quantity        Int     @default(1)
+  unitPrice       Decimal @db.Decimal(10, 2) // ราคา ณ วันที่ทำรายการ
+  dosageNote      String? // วิธีใช้ หรือหมายเหตุเพิ่มเติม
+
+  medicalRecord MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+  medicine      Medicine      @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+}
+
+// ==========================================
+// 9. Invoice (ใบเสร็จรับเงิน / Receipt)
+// ==========================================
+model Invoice {
+  id              Int            @id @default(autoincrement())
+  invoiceNumber   String         @unique // เลขที่ใบเสร็จ Auto Generate เช่น RC692666
+  medicalRecordId Int            @unique
+  cashierId       Int?           // ผู้รับเงิน (อ้างอิง User.id)
+  issuedAt        DateTime       @default(now()) // วันที่ออกใบเสร็จ
+  totalAmount     Decimal        @default(0) @db.Decimal(10, 2) // ยอดเงินรวม (Total)
+  discount        Decimal        @default(0) @db.Decimal(10, 2) // ส่วนลด (Discount)
+  deposit         Decimal        @default(0) @db.Decimal(10, 2) // มัดจำ (Deposit)
+  netAmount       Decimal        @default(0) @db.Decimal(10, 2) // ยอดเงินสุทธิ (Net Total)
+  balanceDue      Decimal        @default(0) @db.Decimal(10, 2) // ค้างชำระ
+  paymentStatus   PaymentStatus  @default(UNPAID)
+  paymentMethod   PaymentMethod?
+  paidAt          DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  medicalRecord MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Restrict)
+  cashier       User?         @relation("CashierInvoices", fields: [cashierId], references: [id], onDelete: SetNull)
 }
