@@ -53,15 +53,19 @@ enum PaymentMethod {
 // 1. User (ข้อมูลสมาชิกรพ. / บัญชี Login / ผู้รับเงิน)
 // ==========================================
 model User {
-  id           Int      @id @default(autoincrement())
-  username     String   @unique
-  passwordHash String
-  fullName     String   // ชื่อพนักงาน / สัตวแพทย์ / ผู้รับเงิน (Cashier)
-  phone        String?
-  role         Role     @default(STAFF)
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                Int       @id @default(autoincrement())
+  username          String    @unique
+  passwordHash      String
+  fullName          String    // ชื่อพนักงาน / สัตวแพทย์ / ผู้รับเงิน (Cashier)
+  phone             String?
+  email             String?
+  address           String?   @db.Text
+  role              Role      @default(STAFF)
+  isActive          Boolean   @default(true)
+  resetOtp          String?   // เก็บรหัส OTP 6 หลัก
+  resetOtpExpiresAt DateTime? // เวลาหมดอายุ OTP
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   sessions       Session[]
   appointments   Appointment[]
@@ -88,14 +92,17 @@ model Session {
 // 3. Owner (ข้อมูลเจ้าของสัตว์เลี้ยง)
 // ==========================================
 model Owner {
-  id        Int      @id @default(autoincrement())
-  firstName String
-  lastName  String
-  phone     String   @unique
-  email     String?
-  address   String?  @db.Text // แสดงบนใบเสร็จ
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                Int       @id @default(autoincrement())
+  firstName         String
+  lastName          String
+  phone             String    @unique
+  email             String?
+  passwordHash      String?   // ใส่ ? ไว้เพื่อไม่ให้กระทบข้อมูลลูกค้าเก่า
+  resetOtp          String?   // เก็บรหัส OTP 6 หลัก
+  resetOtpExpiresAt DateTime? // เวลาหมดอายุ OTP
+  address           String?   @db.Text // แสดงบนใบเสร็จ
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   pets Pet[]
 }
@@ -174,15 +181,35 @@ model Medicine {
   name        String           // ชื่อรายการ เช่น Doctor fee, ฆ่าเชื้อ, X-ray
   category    MedicineCategory @default(ORAL) // ยากิน, ยาฉีด, ยาหยอด/ทา, Lab, อื่นๆ
   unit        String           // หน่วยนับ เช่น เม็ด, ขวด, เข็ม, ครั้ง
-  costPrice   Decimal          @db.Decimal(10, 2) // ราคาทุน
+  costPrice   Decimal          @db.Decimal(10, 2) // ราคาทุน (ล่าสุด/เฉลี่ย)
   sellPrice   Decimal          @db.Decimal(10, 2) // ราคาขาย
-  stockQty    Int?             // จำนวนคงเหลือ (null ได้สำหรับ LAB / OTHER)
+  stockQty    Int?             // จำนวนคงเหลือรวม (null ได้สำหรับ LAB / OTHER)
   minStock    Int?             // จุดแจ้งเตือนยาใกล้หมด (null ได้สำหรับ LAB / OTHER)
   description String?          @db.Text
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
   prescriptions Prescription[]
+  batches       MedicineBatch[]
+}
+
+// ==========================================
+// 7.1 MedicineBatch (ล็อตยา / วันหมดอายุ / ต้นทุนแต่ละรอบ)
+// ==========================================
+model MedicineBatch {
+  id           Int       @id @default(autoincrement())
+  medicineId   Int
+  lotNumber    String?   // เลขล็อต เช่น LOT-2026-12
+  costPrice    Decimal   @db.Decimal(10, 2) // ราคาทุนของล็อตนี้
+  qtyReceived  Int       // จำนวนที่รับเข้าตอนสั่งซื้อ
+  qtyRemaining Int       // จำนวนคงเหลือของล็อตนี้
+  receivedAt   DateTime  @default(now()) // วันที่รับของเข้าคลัง
+  expireDate   DateTime? // วันหมดอายุ (ใช้จัดลำดับ FEFO)
+  supplier     String?   // ชื่อร้าน/บริษัทที่สั่งซื้อ (ถ้ามี)
+  note         String?   @db.Text
+  createdAt    DateTime  @default(now())
+
+  medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Cascade)
 }
 
 // ==========================================
